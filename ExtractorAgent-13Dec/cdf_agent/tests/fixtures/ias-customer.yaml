@@ -1,0 +1,24 @@
+# Fixed customer file for the IAS tests. Editing ontology/ice-cream.yaml for a real run does not change it.
+images:
+  repo: cognitedata/ep-sdp-cdf-ias-images-main
+  checkout:
+config:
+  repo: cognitedata/ep-sdp-cdf-ias-extractors-main
+  checkout:
+  environment: DEV
+  component: mysql-orders
+  deployment:
+    datasource: ORDERS
+    subsource: main
+    description: mysql orders dev
+    frequency: "0 */2 * * *"
+    site: DENMARK
+    location: HQ
+    cognite_project: data-platform-europe-dev
+    status: active
+    extraction_pipeline_id: exp_mysql_orders
+    source_url: https://example.invalid/orders
+    username_secret: mysql-orders-user
+    password_secret: mysql-orders-password
+    tables:
+      - orders

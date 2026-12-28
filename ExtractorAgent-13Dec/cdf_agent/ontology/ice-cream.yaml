@@ -1,0 +1,90 @@
+# Ice cream bootcamp Toolkit project.
+# A new custom extractor is an extractor-utils package plus Toolkit files that
+# cdf deploy publishes to the CDF project (pipeline, remote config, RAW).
+# The existing ice cream API loader stays a CDF Function.
+customer: ice-cream-bootcamp
+spaces:
+  icapi_dm_space: source
+  oee_ts_space: solution
+
+toolkit:
+  repo: Akash-Patel-Cognite/ice-cream-dataops
+  organization_dir: ice-cream-dataops
+  modules_root: modules/bootcamp
+  function_dirname: functions
+  extractors_root: extractors
+  default_module: ice_cream_api
+  default_pattern: custom-extractor
+  environments: [test, prod]
+  # Untracked files (this agent, deploy logs) must not block a run.
+  # Tracked edits from a previous run must not block the next one either.
+  # main and master are still refused.
+  ignore_untracked: true
+  allow_dirty: true
+
+modules:
+  ice_cream_api:
+    path: modules/bootcamp/ice_cream_api
+    dataset_variable: icapi_ds_external_id
+    raw_db: ice-cream-factory-db
+    schedule_client_id_variable: icapi_extractors_client_id
+    schedule_client_secret_variable: icapi_extractors_client_secret
+  oee:
+    path: modules/bootcamp/use_cases/oee
+    dataset_variable: uc_oee_ds_external_id
+    schedule_client_id_variable: data_pipeline_oee_client_id
+    schedule_client_secret_variable: data_pipeline_oee_client_secret
+
+sources:
+  - id: ice_cream_factory_api
+    type: rest
+    module: ice_cream_api
+    tables: [datapoints]
+    pattern: cdf-function
+    access:
+      auth: none
+      extraction: rest
+      account: public read
+
+targets:
+  - view: icapi_dm_space.CogniteTimeSeries
+    implements: CogniteTimeSeries
+    from: {source: ice_cream_factory_api, table: datapoints}
+    destination: datapoints
+    function_external_id: icapi_datapoints_extractor
+    pipeline_external_id: ep_icapi_datapoints
+    module: ice_cream_api
+    id_convention: "{external_id}"
+
+overrides:
+  - rule: R-REUSE-01
+    note: "A new external id inside ice_cream_api or oee extends that module. Only an existing function external id is edited in place."
+
+# Development pull request for a new extractor image. checkout is the local clone of images.repo.
+# Leave checkout empty to pass --repo.
+images:
+  repo: cognitedata/ep-sdp-cdf-ias-images-main
+  checkout: /Users/akash.patel@cognite.com/Documents/github_cognite/Agents_Experiemtation/ep-sdp-cdf-ias-images-main
+# DEV-only configuration pull request. checkout is the local clone of config.repo.
+# deployment fields are required. Secrets are Key Vault secret names, never values.
+# environment must stay DEV. PROD is not written.
+config:
+  repo: cognitedata/ep-sdp-cdf-ias-extractors-main
+  checkout: /Users/akash.patel@cognite.com/Documents/github_cognite/Agents_Experiemtation/ep-sdp-cdf-ias-extractors-main
+  environment: DEV
+  component: postgres-customers
+  deployment:
+    datasource: CUSTOMERS
+    subsource: main
+    description: postgres customers dev
+    frequency: "0 */4 * * *"
+    site: DENMARK
+    location: HQ
+    cognite_project: data-platform-europe-dev
+    status: active
+    extraction_pipeline_id: exp_postgres_customers
+    source_url: https://example.invalid/customers
+    username_secret: postgres-customers-user
+    password_secret: postgres-customers-password
+    tables:
+      - customers

@@ -1,0 +1,53 @@
+# Customer X ontology: sources, targets, extra rules, overrides.
+customer: customer-x
+# Space -> data model layer (source, enterprise or solution). Layer-scoped core rules key off this.
+spaces:
+  cx_enterprise: enterprise
+  cx_solution: solution
+data_sets:
+  - external_id: cx_sap_plant1
+
+# Cognite Toolkit project conventions for this customer (placeholders: confirm with the customer).
+# The local path of the repo is never stored here: it is passed at run time (see agent.build_agent).
+toolkit:
+  repo: customer-x/cdf-toolkit        # identity check against the git remote
+  organization_dir: null              # set if modules/ sits under an organization folder
+  modules_root: modules/sourcesystem
+  extractors_root: extractors
+  environments: [dev, prod]
+
+sources:
+  - id: sap_plant1
+    type: sap
+    tables: [EQUI, IFLOT]
+    # Customer choice per source: standard-extractor (Cognite SAP extractor, YAML only)
+    # or custom-extractor (Python on cognite-extractor-utils). Both ship as a Toolkit module.
+    pattern: custom-extractor
+    access:
+      auth: oauth2-client-certificate
+      extraction: odata-v4
+      account: read-only service user
+
+targets:
+  - view: cx_enterprise.Pump
+    implements: CogniteAsset
+    from: {source: sap_plant1, table: EQUI}
+    id_convention: "{plant}-{equipment_no}"
+    raw: {db: sap_plant1, table: equi}
+
+rules:
+  - id: CX-SAP-AUTH-01
+    severity: blocker
+    check: static
+    applies_to: ["source:sap_plant1"]
+    text: "SAP access authenticates with OAuth2 client certificate only"
+    reason: "Customer security architecture, ADR-014"
+  - id: CX-SAP-PULL-01
+    severity: blocker
+    check: static
+    applies_to: ["source:sap_plant1"]
+    text: "Pull SAP data through OData v4; no direct database connections"
+    reason: "Customer integration standard, ADR-015"
+
+overrides:
+  - {rule: R-ID-01, note: "Customer prefixes IDs with the plant code"}
