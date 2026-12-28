@@ -1,0 +1,111 @@
+# Shared CDF ontology: patterns and rules. No customer facts here.
+# Every pattern delivers a Cognite Toolkit module (see skill build-toolkit-module).
+patterns:
+  - id: standard-extractor
+    description: Use a Cognite-provided extractor (SAP, DB, OPC UA, PI ...) configured only through YAML
+    skill: build-standard-extractor
+    writes_to: raw
+  - id: custom-extractor
+    description: Build a custom Python extractor on cognite-extractor-utils, deployed through the same Toolkit module
+    skill: build-custom-extractor
+    writes_to: raw
+  - id: cdf-function
+    description: >
+      Build any custom Python extractor as a Cognite Toolkit Function inside an existing module.
+      The function folder is what cdf deploy ships to the CDF project.
+    skill: build-cdf-function
+    writes_to: configurable
+
+rules:
+  # --- Data modeling ---
+  # Source of R-MODEL-01 and R-MODEL-02: Cognite docs, "Designing scalable data models", validation
+  # checklist (checked 2026-12-13). They govern view and container design, not RAW tables or extractor code.
+  - id: R-MODEL-01
+    severity: blocker
+    check: static
+    applies_to: ["layer:solution"]
+    text: "Solution views map to source and enterprise containers and do not implement those layers' views. Not verifiable unless the view's Toolkit YAML is in the repo"
+  - id: R-MODEL-02
+    severity: blocker
+    check: static
+    applies_to: ["layer:source", "layer:enterprise", "layer:solution"]
+    text: "Custom views extend (implement) the necessary base CDM types, for example CogniteAsset. Not verifiable unless the view's Toolkit YAML is in the repo"
+  - {id: R-ID-01, severity: blocker, check: unit, applies_to: ["concept:CogniteAsset"],
+     text: "External IDs are deterministic, built from source keys; never random or row-number based"}
+  - {id: R-ID-02, severity: blocker, check: data, applies_to: ["concept:CogniteAsset"],
+     text: "External IDs are unique per source within a space"}
+  - {id: R-REL-01, severity: blocker, check: data, applies_to: ["concept:CogniteAsset"],
+     text: "Every parent reference resolves to an existing instance or is logged as an orphan"}
+
+  # --- Reuse ---
+  - id: R-REUSE-01
+    severity: blocker
+    check: review
+    applies_to: [global]
+    text: "Extend the existing module for the source. Edit a function in place when its external id already exists. A new external id in that module is another function, not a second module. A partial match in some other module is reported, not built"
+
+  # --- Cognite Toolkit conformance (all patterns) ---
+  - {id: R-TK-01, severity: blocker, check: static, applies_to: [global],
+     text: "Every CDF resource the work needs is declared as Toolkit YAML in a module under modules/, in the Toolkit resource directory for its type (data_sets, raw, auth, extraction_pipelines, transformations, data_modeling). No resource is created by a script or API call"}
+  - {id: R-TK-02, severity: blocker, check: static, applies_to: [global],
+     text: "Environment-specific values (project, spaces, data set IDs, hostnames, client IDs) are {{ variables }} with defaults in the module's default.config.yaml; none are hard-coded in resource YAML"}
+  - {id: R-TK-03, severity: blocker, check: static, applies_to: [global],
+     text: "Resources live in the module path from the plan (the customer modules map, or modules_root plus the source). That module has module.toml. config.<env>.yaml selects selected_path and holds only environment values. Do not invent a second module root"}
+  - {id: R-TK-04, severity: blocker, check: static, applies_to: ["pattern:standard-extractor", "pattern:custom-extractor"],
+     text: "Each extractor has <name>.ExtractionPipeline.yaml linked to its data set and RAW tables, and a <name>.config.yaml with the same base name holding the extractor's remote configuration"}
+  - {id: R-TK-05, severity: blocker, check: static, applies_to: [global],
+     text: "RAW databases and tables the extractor writes to are declared in raw/ and match the rawTables of the extraction pipeline exactly"}
+  - {id: R-TK-06, severity: blocker, check: static, applies_to: [global],
+     text: "The extractor has its own access group in auth/ with least privilege: write only to its data set and its RAW database; the group sourceId is a variable"}
+  - {id: R-TK-07, severity: blocker, check: static, applies_to: [global],
+     text: "Toolkit YAML and extractor config reference secrets as ${ENV_VAR} placeholders resolved at runtime; no secret values and no secret defaults in default.config.yaml"}
+  - {id: R-TK-08, severity: blocker, check: static, applies_to: [global],
+     text: "When the plan maps rows onto a target view, that mapping is a Toolkit transformation (<name>.Transformation.yaml plus <name>.sql) in transformations/, writing to the view with the ID convention and the module data set. Datapoint loads with no target view are N/A"}
+  - {id: R-TK-09, severity: blocker, check: unit, applies_to: [global],
+     text: "cdf build completes without errors for the generated project; run cdf deploy --dry-run only when credentials exist, never deploy"}
+
+  # --- Standard extractor pattern ---
+  - {id: R-STD-01, severity: blocker, check: static, applies_to: ["pattern:standard-extractor"],
+     text: "Use the Cognite extractor that fits the source and configure it only through the pipeline .config.yaml; write no extraction code"}
+  - {id: R-STD-02, severity: warning, check: review, applies_to: ["pattern:standard-extractor"],
+     text: "Start from the matching library module (for example cdf_sap_extractor or cdf_db_extractor) and note every change from it in the module README"}
+
+  # --- Custom extractor pattern ---
+  - {id: R-CUS-01, severity: blocker, check: static, applies_to: ["pattern:custom-extractor"],
+     text: "Build on cognite-extractor-utils (Extractor base class, typed config, state store, upload queues); no hand-rolled CDF clients, batching or retry loops"}
+  - {id: R-CUS-02, severity: blocker, check: static, applies_to: ["pattern:custom-extractor"],
+     text: "Custom code lives in extractors/<source>/ outside modules/, with its own pyproject.toml and tests; it reads its settings from the pipeline's remote config (<name>.config.yaml), not from a separate settings file"}
+  - {id: R-RAW-01, severity: blocker, check: unit, applies_to: ["pattern:custom-extractor"],
+     text: "RAW loads are idempotent; re-running a batch gives the same table state"}
+  - {id: R-RAW-02, severity: blocker, check: static, applies_to: ["pattern:custom-extractor"],
+     text: "RAW row keys come from the source primary key"}
+  - {id: R-EXT-01, severity: warning, check: review, applies_to: ["pattern:custom-extractor"],
+     text: "Read incrementally where the source offers a change marker, with state persisted in the extractor-utils state store"}
+  - {id: R-EXT-02, severity: warning, check: static, applies_to: ["pattern:custom-extractor"],
+     text: "Write through the extractor-utils upload queue (batching, retry, backoff); no single-row calls in loops"}
+
+  # --- Both patterns ---
+  - {id: R-RAW-03, severity: warning, check: review, applies_to: ["pattern:standard-extractor", "pattern:custom-extractor"],
+     text: "RAW tables stay close to source shape; business logic belongs in the transformation"}
+  - {id: R-SEC-01, severity: blocker, check: static, applies_to: [global],
+     text: "No credentials in code or config files; secrets come from a vault or environment"}
+  - {id: R-SEC-02, severity: blocker, check: review, applies_to: [global],
+     text: "Source access uses a read-only account"}
+  - {id: R-OBS-01, severity: warning, check: review, applies_to: [global],
+     text: "Log counts read, written, rejected and failed per run (custom) or keep the extractor's built-in run reporting enabled (standard)"}
+  - {id: R-TEST-01, severity: blocker, check: unit, applies_to: ["pattern:custom-extractor"],
+     text: "Unit tests cover key building, null handling and a replay of one sample batch"}
+
+  # --- CDF Function extractors (any custom source this Toolkit project deploys) ---
+  - {id: R-FN-01, severity: blocker, check: static, applies_to: ["pattern:cdf-function"],
+     text: "Custom extractor code is a CDF Function at functions/<externalId>/handler.py with def handle(client, data), plus requirements.txt. The folder name equals externalId. functions.Function.yaml lists that externalId, runtime py311, and functionPath ./handler.py. Tests and secrets stay out of the function folder"}
+  - {id: R-FN-02, severity: blocker, check: static, applies_to: ["pattern:cdf-function"],
+     text: "Write the function inside the plan toolkit_module. config.<env>.yaml selects selected_path. When module_exists is true, add the function there. Create a module only when new_module is true. Do not write extractors/ or modules/sourcesystem/ for this pattern"}
+  - {id: R-FN-03, severity: blocker, check: static, applies_to: ["pattern:cdf-function"],
+     text: "Schedule authentication uses the plan's toolkit variables. Secret values appear only as ${ENV_VAR} in config.<env>.yaml. handler.py uses the CogniteClient argument and does not construct a client from credentials"}
+  - {id: R-FN-04, severity: blocker, check: unit, applies_to: ["pattern:cdf-function"],
+     text: "Writes are idempotent. row_key is null when a key field is missing, and stable for the same source row. Replaying one batch does not change the logical destination state"}
+  - {id: R-FN-05, severity: blocker, check: unit, applies_to: ["pattern:cdf-function"],
+     text: "Unit tests cover row_key, a null key, and one batch replay. Tests live in tests/extractors/ at the repo root, never inside the function package"}
+  - {id: R-FN-06, severity: warning, check: review, applies_to: ["pattern:cdf-function"],
+     text: "Log counts read, written, rejected and failed. When the plan has a pipeline external id, report extraction pipeline runs. Do not add a pipeline .config.yaml for a CDF Function"}

@@ -1,0 +1,11 @@
+# Defaults for every {{ variable }} in this module. Override per environment in config.<env>.yaml.
+# No secrets here. Secrets are ${ENV_VAR} placeholders in the extractor config.
+dataset_external_id: <customer>_<source>
+raw_db: <source>
+raw_table: <table_lowercase>
+pipeline_external_id: ep_src_<source>
+extractor_group_source_id: <change_me>   # object ID of the extractor's identity group; set per environment
+schema_space: <change_me>
+instance_space: <change_me>
+view_external_id: <change_me>
+view_version: <change_me>
